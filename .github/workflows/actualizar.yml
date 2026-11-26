@@ -2,8 +2,6 @@ name: Actualizar Evangelio del Día
 
 on:
   schedule:
-    # 23:00 UTC equivale a las 00:00 CET (medianoche en España en horario de invierno)
-    # En horario de verano (CEST, UTC+2), usa '0 22 * * *' para las 00:00
     - cron: '0 23 * * *'
   workflow_dispatch:
 
@@ -28,25 +26,17 @@ jobs:
           (async () => {
             const res = await fetch("https://www.misadecadadia.es/read.html");
             const html = await res.text();
-            const cleanText = html
-              .replace(/<script[\s\S]*?<\/script>/gi, " ")
-              .replace(/<style[\s\S]*?<\/style>/gi, " ")
-              .replace(/<[^>]+>/g, "\n")
-              .replace(/&nbsp;/g, " ")
-              .replace(/&laquo;/g, "«")
-              .replace(/&raquo;/g, "»")
-              .replace(/&ldquo;/g, "“")
-              .replace(/&rdquo;/g, "”")
-              .replace(/\n\s*\n+/g, "\n")
-              .trim();
 
-            const match = cleanText.match(/Evangelio\s+([\s\S]*?)(?:Copyright\s+@|Salmo responsorial|Primera lectura|$)/i);
-            const evangelio = match ? match[1].trim() : "No se pudo extraer el evangelio hoy.";
+            const paragraphs = html.split(/<\/?p[^>]*>/i);
+            const textoLimpio = paragraphs
+              .map(p => p.replace(/<[^>]+>/g, "").trim())
+              .filter(p => p.length > 20)
+              .join("\n\n");
 
             const fs = require("fs");
             fs.writeFileSync("evangelio.json", JSON.stringify({
               actualizado: new Date().toISOString(),
-              texto: evangelio
+              texto: textoLimpio || "No se pudo extraer el evangelio hoy."
             }, null, 2));
           })();
           '
