@@ -1,0 +1,60 @@
+name: Actualizar Evangelio del Día
+
+on:
+  schedule:
+    # 23:00 UTC equivale a las 00:00 CET (medianoche en España en horario de invierno)
+    # En horario de verano (CEST, UTC+2), usa '0 22 * * *' para las 00:00
+    - cron: '0 23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Extraer Evangelio y guardar JSON
+        run: |
+          node -e '
+          (async () => {
+            const res = await fetch("https://www.misadecadadia.es/read.html");
+            const html = await res.text();
+            const cleanText = html
+              .replace(/<script[\s\S]*?<\/script>/gi, " ")
+              .replace(/<style[\s\S]*?<\/style>/gi, " ")
+              .replace(/<[^>]+>/g, "\n")
+              .replace(/&nbsp;/g, " ")
+              .replace(/&laquo;/g, "«")
+              .replace(/&raquo;/g, "»")
+              .replace(/&ldquo;/g, "“")
+              .replace(/&rdquo;/g, "”")
+              .replace(/\n\s*\n+/g, "\n")
+              .trim();
+
+            const match = cleanText.match(/Evangelio\s+([\s\S]*?)(?:Copyright\s+@|Salmo responsorial|Primera lectura|$)/i);
+            const evangelio = match ? match[1].trim() : "No se pudo extraer el evangelio hoy.";
+
+            const fs = require("fs");
+            fs.writeFileSync("evangelio.json", JSON.stringify({
+              actualizado: new Date().toISOString(),
+              texto: evangelio
+            }, null, 2));
+          })();
+          '
+
+      - name: Subir evangelio.json al repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add evangelio.json
+          git commit -m "Actualizar evangelio del día" || exit 0
+          git push
