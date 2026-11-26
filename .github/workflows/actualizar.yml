@@ -2,7 +2,7 @@ name: Actualizar Evangelio del Día
 
 on:
   schedule:
-    - cron: '0 23 * * *'
+    - cron: '0 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -20,24 +20,56 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Extraer texto y guardar JSON
+      - name: Extraer Evangelio y guardar JSON
         run: |
           node -e '
           (async () => {
-            const res = await fetch("https://www.misadecadadia.es/read.html");
-            const html = await res.text();
+            const urls = [
+              "https://www.misadecadadia.es/read.html",
+              "https://evangeliodeldia.org/"
+            ];
 
-            const cleanText = html
-              .replace(/<script[\s\S]*?<\/script>/gi, " ")
-              .replace(/<style[\s\S]*?<\/style>/gi, " ")
-              .replace(/<[^>]+>/g, "\n")
-              .replace(/\n\s*\n+/g, "\n")
-              .trim();
+            let textoFinal = "";
+
+            for (const url of urls) {
+              try {
+                const res = await fetch(url, {
+                  headers: {
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                  }
+                });
+                if (!res.ok) continue;
+                const html = await res.text();
+
+                const sinScripts = html
+                  .replace(/<script[\s\S]*?<\/script>/gi, "")
+                  .replace(/<style[\s\S]*?<\/style>/gi, "")
+                  .replace(/<br\s*\/?>/gi, "\n")
+                  .replace(/<\/(p|div|h1|h2|h3|h4|li|tr)>/gi, "\n")
+                  .replace(/<[^>]+>/g, " ");
+
+                const limpio = sinScripts
+                  .replace(/&nbsp;/gi, " ")
+                  .replace(/&quot;/gi, "\"")
+                  .replace(/&#39;/gi, "\x27")
+                  .replace(/&amp;/gi, "&")
+                  .replace(/&laquo;|&raquo;/gi, "\"")
+                  .replace(/[ \t]+/g, " ")
+                  .replace(/\n\s*\n+/g, "\n\n")
+                  .trim();
+
+                const indiceEv = limpio.search(/Evangelio/i);
+                if (indiceEv !== -1 && limpio.length > 200) {
+                  textoFinal = limpio.slice(indiceEv, indiceEv + 4500).trim();
+                  break;
+                }
+              } catch (e) {}
+            }
 
             const fs = require("fs");
             fs.writeFileSync("evangelio.json", JSON.stringify({
               actualizado: new Date().toISOString(),
-              texto: cleanText || "No se pudo extraer el texto hoy."
+              texto: textoFinal || "No se pudo obtener el Evangelio de hoy."
             }, null, 2));
           })();
           '
