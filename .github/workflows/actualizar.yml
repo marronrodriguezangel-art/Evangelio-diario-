@@ -20,23 +20,24 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Extraer Evangelio y guardar JSON
+      - name: Extraer texto y guardar JSON
         run: |
           node -e '
           (async () => {
             const res = await fetch("https://www.misadecadadia.es/read.html");
             const html = await res.text();
 
-            const paragraphs = html.split(/<\/?p[^>]*>/i);
-            const textoLimpio = paragraphs
-              .map(p => p.replace(/<[^>]+>/g, "").trim())
-              .filter(p => p.length > 20)
-              .join("\n\n");
+            const cleanText = html
+              .replace(/<script[\s\S]*?<\/script>/gi, " ")
+              .replace(/<style[\s\S]*?<\/style>/gi, " ")
+              .replace(/<[^>]+>/g, "\n")
+              .replace(/\n\s*\n+/g, "\n")
+              .trim();
 
             const fs = require("fs");
             fs.writeFileSync("evangelio.json", JSON.stringify({
               actualizado: new Date().toISOString(),
-              texto: textoLimpio || "No se pudo extraer el evangelio hoy."
+              texto: cleanText || "No se pudo extraer el texto hoy."
             }, null, 2));
           })();
           '
